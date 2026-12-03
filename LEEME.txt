@@ -1,0 +1,23 @@
+CLIPIA AI PRO — versión inicial
+
+Incluye:
+- Interfaz adaptable para iPhone y PC.
+- Carga de video local.
+- Selección de inicio y final.
+- Vista previa y exportación WebM mediante funciones del navegador.
+- Texto opcional superpuesto.
+
+Limitaciones actuales:
+- No analiza enlaces de YouTube.
+- No detecta automáticamente momentos virales.
+- No genera subtítulos automáticos.
+- No exporta MP4; genera WebM cuando el navegador lo permite.
+- La exportación en iPhone puede variar según la versión de Safari y el tamaño del video.
+
+Para instalar como PWA:
+1. Publica estos archivos en un hosting HTTPS.
+2. Abre la URL en Safari en iPhone.
+3. Pulsa Compartir > Añadir a pantalla de inicio.
+4. En PC, abre en Chrome/Edge y usa Instalar aplicación si aparece.
+
+Para convertirla en el sistema completo de IA se necesita backend seguro para ingestión/procesamiento de video, transcripción y análisis. No se debe poner ninguna clave API en el código del navegador.
