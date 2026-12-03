@@ -7,46 +7,76 @@
 <title>CLIPIA AI PRO</title>
 
 <style>
+* { box-sizing: border-box; }
+
 body {
   background: #0b1220;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
-  padding: 20px;
+  padding: 16px;
+  margin: 0;
 }
+
 h1 {
   color: #64e5c2;
-  font-size: 32px;
+  font-size: 30px;
 }
+
 .card {
   background: #17243a;
-  padding: 20px;
+  padding: 18px;
   border-radius: 15px;
-  margin-top: 25px;
+  margin: 18px auto;
+  max-width: 600px;
 }
+
 input, button, select {
-  box-sizing: border-box;
-  padding: 14px;
-  margin: 10px 0;
   width: 100%;
+  padding: 14px;
+  margin: 9px 0;
   border-radius: 10px;
+  font-size: 16px;
 }
+
 button {
   background: #16a085;
   color: white;
   border: 0;
   font-weight: bold;
-  font-size: 16px;
 }
+
 button:disabled {
   opacity: .5;
 }
+
 video {
   width: 100%;
-  margin-top: 15px;
+  margin-top: 12px;
+  border-radius: 10px;
+  background: black;
 }
+
 #status {
   color: #64e5c2;
+  overflow-wrap: anywhere;
+}
+
+#downloadLink {
+  display: none;
+  background: #e0b43c;
+  color: #111;
+  padding: 15px;
+  border-radius: 10px;
+  display: none;
+  margin-top: 15px;
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.small {
+  color: #b7c5d8;
+  font-size: 13px;
 }
 </style>
 </head>
@@ -54,42 +84,52 @@ video {
 <body>
 
 <h1>CLIPIA AI PRO</h1>
-<p>Tu aplicación personal para crear clips.</p>
+<p>Tu estudio personal de creación de clips</p>
 
 <div class="card">
-<h2>Seleccionar video</h2>
-<input type="file" id="videoFile" accept="video/*">
-<video id="player" controls playsinline></video>
+  <h2>1. Seleccionar video</h2>
+  <input type="file" id="videoFile" accept="video/*">
+  <video id="player" controls playsinline></video>
+  <p id="videoInfo" class="small">Ningún video seleccionado.</p>
 </div>
 
 <div class="card">
-<h2>Preparar clip</h2>
+  <h2>2. Preparar clip</h2>
 
-<p>Duración del clip</p>
-<select id="duration">
-<option value="30">30 segundos</option>
-<option value="60">1 minuto</option>
-<option value="120">2 minutos</option>
-<option value="180">3 minutos</option>
-</select>
+  <p>Duración del clip</p>
+  <select id="duration">
+    <option value="30">30 segundos</option>
+    <option value="60">1 minuto</option>
+    <option value="120">2 minutos</option>
+    <option value="180">3 minutos</option>
+  </select>
 
-<p>Inicio del clip (segundos)</p>
-<input type="number" id="start" value="0" min="0">
+  <p>Segundo donde comienza</p>
+  <input type="number" id="start" value="0" min="0" step="1">
 
-<p>Formato de video</p>
-<select id="format">
-<option value="vertical">Vertical 9:16</option>
-<option value="original">Original</option>
-</select>
+  <p>Formato de video</p>
+  <select id="format">
+    <option value="vertical">Vertical 9:16</option>
+    <option value="original">Formato original</option>
+  </select>
 
-<button id="exportBtn">
-CORTAR Y DESCARGAR CLIP
-</button>
+  <button id="exportBtn">CORTAR Y DESCARGAR CLIP</button>
 
-<p id="status">Selecciona un video para comenzar.</p>
+  <p id="status">Selecciona un video para comenzar.</p>
 </div>
+
+<div class="card">
+  <h2>3. Tu clip terminado</h2>
+  <video id="resultPlayer" controls playsinline></video>
+  <a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">
+    GUARDAR MI CLIP
+  </a>
+</div>
+
+<p class="small">CLIPIA AI PRO · Edición de video</p>
 
 <script type="module">
+
 import { FFmpeg } from
 "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
 
@@ -98,55 +138,83 @@ import { fetchFile, toBlobURL } from
 
 const ffmpeg = new FFmpeg();
 
-const video = document.getElementById("player");
 const fileInput = document.getElementById("videoFile");
+const player = document.getElementById("player");
+const resultPlayer = document.getElementById("resultPlayer");
 const status = document.getElementById("status");
 const button = document.getElementById("exportBtn");
+const videoInfo = document.getElementById("videoInfo");
+const downloadLink = document.getElementById("downloadLink");
 
 let selectedFile = null;
 let loaded = false;
 let busy = false;
+let resultURL = null;
 
 fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files[0];
 
-  if (selectedFile) {
-    video.src = URL.createObjectURL(selectedFile);
-    status.textContent = "Video cargado correctamente.";
+  if (!selectedFile) return;
+
+  player.src = URL.createObjectURL(selectedFile);
+
+  videoInfo.textContent =
+    "Video: " + selectedFile.name +
+    " · " + (selectedFile.size / 1024 / 1024).toFixed(1) + " MB";
+
+  status.textContent = "Video seleccionado correctamente.";
+  downloadLink.style.display = "none";
+});
+
+player.addEventListener("loadedmetadata", () => {
+  videoInfo.textContent +=
+    " · Duración: " + Math.floor(player.duration) + " segundos";
+});
+
+ffmpeg.on("log", ({ message }) => {
+  console.log("FFmpeg:", message);
+});
+
+ffmpeg.on("progress", ({ progress }) => {
+  if (busy && Number.isFinite(progress)) {
+    status.textContent =
+      "Procesando video: " +
+      Math.min(100, Math.round(progress * 100)) + "%";
   }
 });
 
 async function loadFFmpeg() {
   if (loaded) return;
 
-  status.textContent = "Preparando motor de video...";
+  status.textContent =
+    "Descargando motor de video. Puede tardar unos minutos...";
 
   const base =
-  "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+    "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+
+  const coreURL = await toBlobURL(
+    base + "/ffmpeg-core.js",
+    "text/javascript"
+  );
+
+  status.textContent = "Cargando motor de video...";
+
+  const wasmURL = await toBlobURL(
+    base + "/ffmpeg-core.wasm",
+    "application/wasm"
+  );
 
   await ffmpeg.load({
-    coreURL: await toBlobURL(
-      base + "/ffmpeg-core.js",
-      "text/javascript"
-    ),
-    wasmURL: await toBlobURL(
-      base + "/ffmpeg-core.wasm",
-      "application/wasm"
-    )
+    coreURL,
+    wasmURL
   });
 
   loaded = true;
+  status.textContent = "Motor de video listo.";
 }
 
-ffmpeg.on("progress", ({ progress }) => {
-  if (busy && Number.isFinite(progress)) {
-    status.textContent =
-      "Creando clip: " +
-      Math.min(100, Math.round(progress * 100)) + "%";
-  }
-});
-
 async function exportClip() {
+
   if (busy) return;
 
   if (!selectedFile) {
@@ -163,26 +231,37 @@ async function exportClip() {
     return;
   }
 
+  if (!Number.isFinite(player.duration) ||
+      start + duration > player.duration) {
+    status.textContent =
+      "El clip supera la duración del video. Reduce el tiempo.";
+    return;
+  }
+
   busy = true;
   button.disabled = true;
+  downloadLink.style.display = "none";
 
   try {
+
     await loadFFmpeg();
 
-    if (start + duration > video.duration) {
-      throw new Error("La duración del clip supera la del video.");
-    }
+    status.textContent = "Preparando video...";
 
-    status.textContent = "Cargando video...";
+    const extension =
+      (selectedFile.name.split(".").pop() || "mp4")
+      .toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    const inputName = "entrada." + extension;
 
     await ffmpeg.writeFile(
-      "entrada",
+      inputName,
       await fetchFile(selectedFile)
     );
 
     const args = [
+      "-i", inputName,
       "-ss", String(start),
-      "-i", "entrada",
       "-t", String(duration),
       "-map", "0:v:0",
       "-map", "0:a?",
@@ -199,6 +278,7 @@ async function exportClip() {
       "-c:v", "libx264",
       "-preset", "ultrafast",
       "-crf", "28",
+      "-threads", "1",
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-b:a", "128k",
@@ -206,9 +286,15 @@ async function exportClip() {
       "clip.mp4"
     );
 
-    status.textContent = "Creando tu clip...";
+    status.textContent = "Cortando y convirtiendo video...";
 
-    await ffmpeg.exec(args);
+    const exitCode = await ffmpeg.exec(args);
+
+    if (exitCode !== 0) {
+      throw new Error("FFmpeg no pudo completar el corte.");
+    }
+
+    status.textContent = "Preparando tu archivo...";
 
     const data = await ffmpeg.readFile("clip.mp4");
 
@@ -216,35 +302,40 @@ async function exportClip() {
       type: "video/mp4"
     });
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+    if (resultURL) {
+      URL.revokeObjectURL(resultURL);
+    }
 
-    link.href = url;
-    link.download = "CLIPIA_AI_PRO.mp4";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    resultURL = URL.createObjectURL(blob);
+
+    resultPlayer.src = resultURL;
+
+    downloadLink.href = resultURL;
+    downloadLink.style.display = "block";
 
     status.textContent =
-      "¡Clip creado! Revisa tus descargas.";
+      "¡Clip creado correctamente! Ya puedes guardarlo.";
 
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-
-    await ffmpeg.deleteFile("entrada");
+    await ffmpeg.deleteFile(inputName);
     await ffmpeg.deleteFile("clip.mp4");
 
   } catch (error) {
+
     console.error(error);
+
     status.textContent =
-      "Error al procesar: " + error.message;
+      "No se pudo procesar: " + error.message;
+
   } finally {
+
     busy = false;
     button.disabled = false;
+
   }
 }
 
 button.addEventListener("click", exportClip);
-</script>
 
+</script>
 </body>
 </html>
