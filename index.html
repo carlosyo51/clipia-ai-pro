@@ -1,109 +1,229 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111827">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLIPIA AI PRO</title>
-<link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{--bg:#0b1020;--panel:#151d31;--panel2:#202b43;--text:#f7f8fc;--muted:#aab5ca;--gold:#f4b942;--line:#2d3953}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#0b1020,#121b30);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
-header{padding:22px 18px 14px;max-width:1050px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.logo{font-size:23px;font-weight:900;letter-spacing:.4px}.logo span{color:var(--gold)}.tag{font-size:11px;color:#172033;background:var(--gold);padding:5px 9px;border-radius:99px;font-weight:900}
-main{max-width:1050px;margin:auto;padding:10px 18px 40px}.intro{margin:5px 0 20px;color:var(--muted);line-height:1.5}
-.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}.card{background:rgba(21,29,49,.96);border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 12px 35px #0003}
-h2{font-size:17px;margin:0 0 13px}label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
-input,select,button{font:inherit}input[type=text],input[type=number],select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#0d1527;color:var(--text);outline:none}
-button{border:0;border-radius:12px;padding:12px 15px;font-weight:800;cursor:pointer}
-.primary{background:var(--gold);color:#171717;width:100%;margin-top:12px}.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
-.upload{border:1px dashed #53627e;border-radius:14px;padding:18px;text-align:center;background:#0d1527;color:var(--muted)}
-input[type=file]{max-width:100%;color:var(--muted)}video{width:100%;max-height:430px;background:#05070c;border-radius:12px;margin-top:12px}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hint{font-size:12px;color:var(--muted);line-height:1.5}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.status{font-size:12px;color:#9ee6b0}.pill{background:#0d1527;border:1px solid var(--line);padding:6px 9px;border-radius:99px;color:var(--muted);font-size:11px}
-.range{width:100%;accent-color:var(--gold)}.clipout{margin-top:14px;padding:12px;border-radius:12px;background:#0d1527;border:1px solid var(--line);display:none}
-footer{max-width:1050px;margin:0 auto;padding:0 18px 28px;color:var(--muted);font-size:11px;line-height:1.5}
-@media(max-width:760px){.grid{grid-template-columns:1fr}header{padding-top:18px}.card{padding:14px}.controls{grid-template-columns:1fr 1fr}}
+body {
+  background: #0b1220;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 20px;
+}
+h1 { color: #64e5c2; font-size: 32px; }
+.card {
+  background: #17243a;
+  padding: 20px;
+  border-radius: 15px;
+  margin-top: 25px;
+}
+input, button, select {
+  box-sizing: border-box;
+  padding: 14px;
+  margin: 10px 0;
+  width: 100%;
+  border-radius: 10px;
+}
+button {
+  background: #16a085;
+  color: white;
+  border: 0;
+  font-weight: bold;
+  font-size: 16px;
+}
+button:disabled { opacity: .5; }
+video { width: 100%; margin-top: 15px; }
+#status { color: #64e5c2; }
 </style>
 </head>
 <body>
-<header><div class="logo">✂️ CLIPIA <span>AI PRO</span></div><div class="tag">USO PERSONAL</div></header>
-<main>
-<p class="intro">Tu espacio privado para preparar clips desde iPhone o PC. Carga un video que tengas autorizado, marca el momento y exporta tu recorte.</p>
-<div class="grid">
-<section class="card">
-<h2>1. Carga tu video</h2>
-<div class="upload"><div style="font-size:28px">🎬</div><p>Selecciona un video guardado en tu dispositivo</p><input id="file" type="file" accept="video/*"></div>
-<video id="video" controls playsinline></video>
-<p class="hint" id="fileInfo">Aún no has cargado ningún video.</p>
-</section>
-<section class="card">
-<h2>2. Prepara tu clip</h2>
-<label for="duration">Duración sugerida</label>
-<select id="duration"><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="180">3 minutos</option></select>
-<div class="controls">
-<div><label for="start">Inicio (segundos)</label><input id="start" type="number" min="0" value="0" step="0.1"></div>
-<div><label for="end">Final (segundos)</label><input id="end" type="number" min="0" value="30" step="0.1"></div>
+
+<h1>CLIPIA AI PRO</h1>
+<p>Tu aplicación personal para crear clips.</p>
+
+<div class="card">
+<h2>Seleccionar video</h2>
+<input type="file" id="videoFile" accept="video/*">
+<video id="player" controls playsinline></video>
 </div>
-<label for="caption">Texto opcional para el clip</label><input id="caption" type="text" placeholder="Ej. ¡SALMA LO CAMBIA TODO! 😱">
-<button class="secondary" id="preview" style="width:100%;margin-top:12px">▶ Vista previa desde el inicio</button>
-<button class="primary" id="export">EXPORTAR CLIP</button>
-<div id="output" class="clipout"><div class="row"><strong>Tu clip está listo</strong><span class="status">Exportado</span></div><p class="hint">El archivo se descargó en tu dispositivo. Formato WebM.</p><a id="download" style="color:var(--gold);font-weight:800" download="clipia-clip.webm">Descargar de nuevo</a></div>
-<p class="hint" id="status" aria-live="polite">Carga un video para comenzar.</p>
-</section>
+
+<div class="card">
+<h2>Preparar clip</h2>
+
+<p>Duración del clip</p>
+<select id="duration">
+<option value="30">30 segundos</option>
+<option value="60">1 minuto</option>
+<option value="120">2 minutos</option>
+<option value="180">3 minutos</option>
+</select>
+
+<p>Inicio del clip (segundos)</p>
+<input type="number" id="start" value="0" min="0">
+
+<p>Formato de video</p>
+<select id="format">
+<option value="vertical">Vertical 9:16</option>
+<option value="original">Original</option>
+</select>
+
+<button id="exportBtn" onclick="exportClip()">
+CORTAR Y DESCARGAR CLIP
+</button>
+
+<p id="status">Selecciona un video para comenzar.</p>
 </div>
-<section class="card" style="margin-top:16px">
-<div class="row"><h2 style="margin:0">3. Detección inteligente</h2><span class="pill">Próxima integración</span></div>
-<p class="hint">La detección automática de polémicas, risas y momentos virales necesita conectar un servicio de IA y procesamiento de video. Esta primera versión permite recortar videos locales; todavía no analiza enlaces de YouTube ni genera subtítulos automáticos.</p>
-</section>
-</main>
-<footer>CLIPIA AI PRO · Versión inicial privada. Usa únicamente videos propios o contenido para el que tengas autorización. La exportación depende de las capacidades del navegador; en iPhone puede ser necesario abrir el archivo descargado desde Archivos.</footer>
-<script>
-const fileInput=document.getElementById('file'), video=document.getElementById('video');
-const start=document.getElementById('start'), end=document.getElementById('end'), duration=document.getElementById('duration');
-const status=document.getElementById('status'); let objectUrl=null;
-fileInput.addEventListener('change',()=>{
- const f=fileInput.files[0]; if(!f)return;
- if(objectUrl)URL.revokeObjectURL(objectUrl);
- objectUrl=URL.createObjectURL(f); video.src=objectUrl;
- document.getElementById('fileInfo').textContent=`${f.name} · ${(f.size/1024/1024).toFixed(1)} MB`;
- video.onloadedmetadata=()=>{start.value=0;end.value=Math.min(Number(duration.value),video.duration).toFixed(1);end.max=video.duration;start.max=video.duration;status.textContent=`Video cargado · ${video.duration.toFixed(1)} segundos`;};
+
+<script type="module">
+import { FFmpeg } from
+'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
+
+import { fetchFile, toBlobURL } from
+'https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js';
+
+const ffmpeg = new FFmpeg();
+const video = document.getElementById("player");
+const fileInput = document.getElementById("videoFile");
+const status = document.getElementById("status");
+const button = document.getElementById("exportBtn");
+
+let selectedFile = null;
+let loaded = false;
+let busy = false;
+
+fileInput.addEventListener("change", () => {
+  selectedFile = fileInput.files[0];
+
+  if (selectedFile) {
+    video.src = URL.createObjectURL(selectedFile);
+    status.textContent = "Video cargado correctamente.";
+  }
 });
-duration.addEventListener('change',()=>{if(video.duration){end.value=Math.min(Number(duration.value),video.duration).toFixed(1)}});
-document.getElementById('preview').addEventListener('click',()=>{
- if(!video.src){status.textContent='Primero carga un video.';return}
- const s=Math.max(0,Number(start.value)||0);video.currentTime=s;video.play();status.textContent='Reproduciendo vista previa…';
-});
-document.getElementById('export').addEventListener('click',async()=>{
- if(!video.src){status.textContent='Primero carga un video.';return}
- const s=Math.max(0,Number(start.value)||0), e=Math.min(video.duration,Number(end.value)||0);
- if(!(e>s)){status.textContent='El final debe ser mayor que el inicio.';return}
- if(!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder){status.textContent='Este navegador no permite exportar desde aquí. Prueba Chrome o Safari actualizado.';return}
- const btn=document.getElementById('export');btn.disabled=true;btn.textContent='EXPORTANDO…';
- try{
-  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
-  const ctx=canvas.getContext('2d');const stream=canvas.captureStream(30);
-  let sourceStream=null;
-  if(video.captureStream){sourceStream=video.captureStream();const audio=sourceStream.getAudioTracks();audio.forEach(t=>stream.addTrack(t));}
-  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
-  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4500000});
-  const chunks=[];recorder.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data)};
-  const done=new Promise(resolve=>recorder.onstop=resolve);
-  video.pause();video.currentTime=s;await new Promise(resolve=>{video.onseeked=resolve});
-  const draw=()=>{if(video.paused&&video.currentTime>=e)return;ctx.fillStyle='#000';ctx.fillRect(0,0,720,1280);
-    const vw=video.videoWidth,vh=video.videoHeight,scale=Math.max(720/vw,1280/vh),w=vw*scale,h=vh*scale;
-    ctx.drawImage(video,(720-w)/2,(1280-h)/2,w,h);
-    const txt=document.getElementById('caption').value.trim();
-    if(txt){ctx.font='bold 42px system-ui';ctx.textAlign='center';ctx.lineWidth=8;ctx.strokeStyle='#000';ctx.fillStyle='#fff';const words=txt.split(' ');let lines=[],line='';for(const word of words){let test=line?line+' '+word:word;if(ctx.measureText(test).width>650){lines.push(line);line=word}else line=test}if(line)lines.push(line);lines.slice(0,3).forEach((l,i)=>{let y=1040+i*54;ctx.strokeText(l,360,y);ctx.fillText(l,360,y)})}
-    if(video.currentTime<e)requestAnimationFrame(draw);else{video.pause();recorder.stop();}
-  };
-  recorder.start();video.play();requestAnimationFrame(draw);await done;
-  const blob=new Blob(chunks,{type:'video/webm'});const url=URL.createObjectURL(blob);
-  const a=document.getElementById('download');a.href=url;a.download='clipia-clip.webm';a.click();
-  document.getElementById('output').style.display='block';status.textContent='¡Clip exportado!';video.pause();
- }catch(err){status.textContent='No se pudo exportar en este navegador. Intenta con un video más corto o desde una PC.'}
- finally{btn.disabled=false;btn.textContent='EXPORTAR CLIP'}
-});
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+async function loadFFmpeg() {
+  if (loaded) return;
+
+  status.textContent = "Preparando motor de video...";
+
+  const base = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd";
+
+  await ffmpeg.load({
+    coreURL: await toBlobURL(
+      base + "/ffmpeg-core.js", "text/javascript"
+    ),
+    wasmURL: await toBlobURL(
+      base + "/ffmpeg-core.wasm", "application/wasm"
+    )
+  });
+
+  loaded = true;
+}
+
+async function exportClip() {
+  if (busy) return;
+
+  if (!selectedFile) {
+    status.textContent = "Primero selecciona un video.";
+    return;
+  }
+
+  const start = Number(document.getElementById("start").value);
+  const duration = Number(document.getElementById("duration").value);
+  const format = document.getElementById("format").value;
+
+  if (!Number.isFinite(start) || start < 0 || !duration) {
+    status.textContent = "Comprueba el inicio y la duración.";
+    return;
+  }
+
+  if (video.duration && start + duration > video.duration) {
+    status.textContent = "El clip supera la duración del video.";
+    return;
+  }
+
+  busy = true;
+  button.disabled = true;
+
+  try {
+    await loadFFmpeg();
+
+    status.textContent = "Procesando video...";
+
+    ffmpeg.on("progress", ({ progress }) => {
+      if (busy && Number.isFinite(progress)) {
+        status.textContent =
+          "Creando clip: " +
+          Math.min(100, Math.round(progress * 100)) + "%";
+      }
+    });
+
+    await ffmpeg.writeFile(
+      "entrada",
+      await fetchFile(selectedFile)
+    );
+
+    const args = [
+      "-ss", String(start),
+      "-i", "entrada",
+      "-t", String(duration),
+      "-map", "0:v:0",
+      "-map", "0:a?",
+    ];
+
+    if (format === "vertical") {
+      args.push(
+        "-vf",
+        "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
+      );
+    }
+
+    args.push(
+      "-c:v", "libx264",
+      "-preset", "ultrafast",
+      "-crf", "28",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "aac",
+      "-b:a", "128k",
+      "-movflags", "+faststart",
+      "clip.mp4"
+    );
+
+    await ffmpeg.exec(args);
+
+    const data = await ffmpeg.readFile("clip.mp4");
+
+    const blob = new Blob([data], { type: "video/mp4" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "CLIPIA_AI_PRO.mp4";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    status.textContent = "¡Clip creado! Revisa tus descargas.";
+
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    await ffmpeg.deleteFile("entrada");
+    await ffmpeg.deleteFile("clip.mp4");
+
+  } catch (error) {
+    console.error(error);
+    status.textContent =
+      "No se pudo procesar. Prueba con un video más corto.";
+  } finally {
+    busy = false;
+    button.disabled = false;
+  }
+}
+
+window.exportClip = exportClip;
 </script>
-</body></html>
+
+</body>
+</html>
