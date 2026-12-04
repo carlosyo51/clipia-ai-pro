@@ -186,34 +186,44 @@ ffmpeg.on("progress", ({ progress }) => {
 async function loadFFmpeg() {
   if (loaded) return;
 
-  status.textContent =
-    "Descargando motor de video. Puede tardar unos minutos...";
+  status.textContent = "Descargando motor de video...";
 
-  const base =
-    "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+  try {
+    const base =
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
 
-  const coreURL = await toBlobURL(
-    base + "/ffmpeg-core.js",
-    "text/javascript"
-  );
+    const workerURL = await toBlobURL(
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js",
+      "text/javascript"
+    );
 
-  status.textContent = "Cargando motor de video...";
+    const coreURL = await toBlobURL(
+      base + "/ffmpeg-core.js",
+      "text/javascript"
+    );
 
-  const wasmURL = await toBlobURL(
-    base + "/ffmpeg-core.wasm",
-    "application/wasm"
-  );
+    status.textContent = "Cargando motor de video...";
 
-  await ffmpeg.load({
-    coreURL,
-    wasmURL
-  });
+    const wasmURL = await toBlobURL(
+      base + "/ffmpeg-core.wasm",
+      "application/wasm"
+    );
 
-  loaded = true;
-  status.textContent = "Motor de video listo.";
+    await ffmpeg.load({
+      classWorkerURL: workerURL,
+      coreURL,
+      wasmURL
+    });
+
+    loaded = true;
+    status.textContent = "Motor de video listo.";
+
+  } catch (error) {
+    status.textContent = "Error al cargar el motor: " + error.message;
+    console.error(error);
+    throw error;
+  }
 }
-
-async function exportClip() {
 
   if (busy) return;
 
