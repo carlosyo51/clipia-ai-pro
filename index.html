@@ -143,15 +143,9 @@ video {
 
 <p class="small">CLIPIA AI PRO · Edición de video</p>
 
-<script type="module">
+<script>
 
-import { FFmpeg } from
-"https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
-
-import { fetchFile, toBlobURL } from
-"https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js";
-
-const ffmpeg = new FFmpeg();
+const SERVER_URL = "https://clipia-ai-pro.onrender.com";
 
 const fileInput = document.getElementById("videoFile");
 const player = document.getElementById("player");
@@ -162,10 +156,9 @@ const videoInfo = document.getElementById("videoInfo");
 const downloadLink = document.getElementById("downloadLink");
 
 let selectedFile = null;
-let loaded = false;
-let busy = false;
 let previewURL = null;
 let resultURL = null;
+let busy = false;
 
 fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files[0];
@@ -188,13 +181,14 @@ fileInput.addEventListener("change", () => {
   status.textContent = "Video seleccionado correctamente.";
 
   downloadLink.style.display = "none";
-  resultPlayer.removeAttribute("src");
-  resultPlayer.load();
 
   if (resultURL) {
     URL.revokeObjectURL(resultURL);
     resultURL = null;
   }
+
+  resultPlayer.removeAttribute("src");
+  resultPlayer.load();
 });
 
 player.addEventListener("loadedmetadata", () => {
@@ -206,55 +200,11 @@ player.addEventListener("loadedmetadata", () => {
 });
 
 player.addEventListener("error", () => {
-  status.textContent =
-    "No se pudo reproducir este video. Comprueba su formato.";
+  status.textContent = "No se pudo reproducir este video.";
 });
-
-ffmpeg.on("log", ({ message }) => {
-  console.log("FFmpeg:", message);
-});
-
-ffmpeg.on("progress", ({ progress }) => {
-  if (busy && Number.isFinite(progress)) {
-    status.textContent =
-      "Procesando video: " +
-      Math.min(100, Math.round(progress * 100)) + "%";
-  }
-});
-
-async function loadFFmpeg() {
-  if (loaded) return;
-
-  status.textContent = "Descargando motor de video...";
-
-  const base =
-    "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
-
-  const coreURL = await toBlobURL(
-    base + "/ffmpeg-core.js",
-    "text/javascript"
-  );
-
-  status.textContent = "Descargando componentes de video...";
-
-  const wasmURL = await toBlobURL(
-    base + "/ffmpeg-core.wasm",
-    "application/wasm"
-  );
-
-  status.textContent = "Iniciando motor de video...";
-
-  await ffmpeg.load({
-    coreURL,
-    wasmURL
-  });
-
-  loaded = true;
-
-  status.textContent = "Motor de video listo.";
-}
 
 async function exportClip() {
+
   if (busy) return;
 
   if (!selectedFile) {
@@ -289,67 +239,55 @@ async function exportClip() {
   button.disabled = true;
   downloadLink.style.display = "none";
 
-  let inputName = null;
+  status.textContent =
+    "Conectando con el servidor de video...";
 
   try {
-    await loadFFmpeg();
 
-    status.textContent = "Preparando video...";
+    const formData = new FormData();
 
-    const extension =
-      (selectedFile.name.split(".").pop() || "mp4")
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "");
+    formData.append("video", selectedFile);
+    formData.append("start", String(start));
+    formData.append("duration", String(duration));
+    formData.append("format", format);
 
-    inputName = "entrada." + extension;
+    status.textContent =
+      "Enviando video al servidor. Espera...";
 
-    await ffmpeg.writeFile(
-      inputName,
-      await fetchFile(selectedFile)
+    const response = await fetch(
+      SERVER_URL + "/api/clip",
+      {
+        method: "POST",
+        body: formData
+      }
     );
 
-    const args = [
-      "-ss", String(start),
-      "-i", inputName,
-      "-t", String(duration),
-      "-map", "0:v:0",
-      "-map", "0:a?"
-    ];
+    if (!response.ok) {
+      let errorMessage = "Error del servidor.";
 
-    if (format === "vertical") {
-      args.push(
-        "-vf",
-        "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
-      );
+      try {
+        const errorData = await response.json();
+        errorMessage =
+          errorData.error || errorMessage;
+
+        if (errorData.details) {
+          console.error(errorData.details);
+        }
+      } catch (e) {
+        errorMessage = await response.text();
+      }
+
+      throw new Error(errorMessage);
     }
 
-    args.push(
-      "-c:v", "libx264",
-      "-preset", "ultrafast",
-      "-crf", "28",
-      "-threads", "1",
-      "-pix_fmt", "yuv420p",
-      "-c:a", "aac",
-      "-b:a", "128k",
-      "-movflags", "+faststart",
-      "clip.mp4"
-    );
+    status.textContent =
+      "Video procesado. Recibiendo tu clip...";
 
-    status.textContent = "Cortando y convirtiendo video...";
+    const blob = await response.blob();
 
-    const exitCode = await ffmpeg.exec(args);
-
-    if (exitCode !== 0) {
-      throw new Error("FFmpeg no pudo completar el corte.");
+    if (!blob.size) {
+      throw new Error("El servidor devolvió un archivo vacío.");
     }
-
-    status.textContent = "Preparando tu archivo...";
-
-    const data = await ffmpeg.readFile("clip.mp4");
-
-    const blob = new Blob([data], {
-      type: "video/mp4"
-    });
 
     if (resultURL) {
       URL.revokeObjectURL(resultURL);
@@ -365,27 +303,18 @@ async function exportClip() {
     status.textContent =
       "¡Clip creado correctamente! Ya puedes guardarlo.";
 
-    await ffmpeg.deleteFile(inputName);
-    inputName = null;
-    await ffmpeg.deleteFile("clip.mp4");
-
   } catch (error) {
+
     console.error("Error completo:", error);
 
     status.textContent =
-      "No se pudo procesar: " + String(error);
+      "No se pudo procesar: " + error.message;
 
   } finally {
+
     busy = false;
     button.disabled = false;
 
-    if (inputName) {
-      try {
-        await ffmpeg.deleteFile(inputName);
-      } catch (cleanupError) {
-        console.log(cleanupError);
-      }
-    }
   }
 }
 
