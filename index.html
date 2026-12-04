@@ -166,7 +166,6 @@ let loaded = false;
 let busy = false;
 let previewURL = null;
 let resultURL = null;
-let workerBlobURL = null;
 
 fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files[0];
@@ -189,9 +188,18 @@ fileInput.addEventListener("change", () => {
   status.textContent = "Video seleccionado correctamente.";
 
   downloadLink.style.display = "none";
+  resultPlayer.removeAttribute("src");
+  resultPlayer.load();
+
+  if (resultURL) {
+    URL.revokeObjectURL(resultURL);
+    resultURL = null;
+  }
 });
 
 player.addEventListener("loadedmetadata", () => {
+  if (!selectedFile) return;
+
   videoInfo.textContent =
     "Video: " + selectedFile.name +
     " · Duración: " + Math.floor(player.duration) + " segundos";
@@ -219,54 +227,31 @@ async function loadFFmpeg() {
 
   status.textContent = "Descargando motor de video...";
 
-  try {
-    const base =
-      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+  const base =
+    "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
 
-    const workerSource =
-      'import "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js";';
+  const coreURL = await toBlobURL(
+    base + "/ffmpeg-core.js",
+    "text/javascript"
+  );
 
-    const workerBlob = new Blob(
-      [workerSource],
-      { type: "text/javascript" }
-    );
+  status.textContent = "Descargando componentes de video...";
 
-    workerBlobURL = URL.createObjectURL(workerBlob);
+  const wasmURL = await toBlobURL(
+    base + "/ffmpeg-core.wasm",
+    "application/wasm"
+  );
 
-    status.textContent = "Preparando motor de video...";
+  status.textContent = "Iniciando motor de video...";
 
-    const coreURL = await toBlobURL(
-      base + "/ffmpeg-core.js",
-      "text/javascript"
-    );
+  await ffmpeg.load({
+    coreURL,
+    wasmURL
+  });
 
-    status.textContent = "Descargando componentes de video...";
+  loaded = true;
 
-    const wasmURL = await toBlobURL(
-      base + "/ffmpeg-core.wasm",
-      "application/wasm"
-    );
-
-    status.textContent = "Iniciando motor de video...";
-
-    await ffmpeg.load({
-      classWorkerURL: workerBlobURL,
-      coreURL,
-      wasmURL
-    });
-
-    loaded = true;
-
-    status.textContent = "Motor de video listo.";
-
-  } catch (error) {
-    status.textContent =
-      "Error al cargar el motor: " + error.message;
-
-    console.error(error);
-
-    throw error;
-  }
+  status.textContent = "Motor de video listo.";
 }
 
 async function exportClip() {
@@ -289,8 +274,7 @@ async function exportClip() {
     document.getElementById("format").value;
 
   if (!Number.isFinite(start) || start < 0) {
-    status.textContent =
-      "Comprueba el segundo de inicio.";
+    status.textContent = "Comprueba el segundo de inicio.";
     return;
   }
 
@@ -305,6 +289,8 @@ async function exportClip() {
   button.disabled = true;
   downloadLink.style.display = "none";
 
+  let inputName = null;
+
   try {
     await loadFFmpeg();
 
@@ -315,7 +301,7 @@ async function exportClip() {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "");
 
-    const inputName = "entrada." + extension;
+    inputName = "entrada." + extension;
 
     await ffmpeg.writeFile(
       inputName,
@@ -349,19 +335,15 @@ async function exportClip() {
       "clip.mp4"
     );
 
-    status.textContent =
-      "Cortando y convirtiendo video...";
+    status.textContent = "Cortando y convirtiendo video...";
 
     const exitCode = await ffmpeg.exec(args);
 
     if (exitCode !== 0) {
-      throw new Error(
-        "FFmpeg no pudo completar el corte."
-      );
+      throw new Error("FFmpeg no pudo completar el corte.");
     }
 
-    status.textContent =
-      "Preparando tu archivo...";
+    status.textContent = "Preparando tu archivo...";
 
     const data = await ffmpeg.readFile("clip.mp4");
 
@@ -384,17 +366,26 @@ async function exportClip() {
       "¡Clip creado correctamente! Ya puedes guardarlo.";
 
     await ffmpeg.deleteFile(inputName);
+    inputName = null;
     await ffmpeg.deleteFile("clip.mp4");
 
   } catch (error) {
-    console.error(error);
+    console.error("Error completo:", error);
 
     status.textContent =
-      "No se pudo procesar: " + error.message;
+      "No se pudo procesar: " + String(error);
 
   } finally {
     busy = false;
     button.disabled = false;
+
+    if (inputName) {
+      try {
+        await ffmpeg.deleteFile(inputName);
+      } catch (cleanupError) {
+        console.log(cleanupError);
+      }
+    }
   }
 }
 
