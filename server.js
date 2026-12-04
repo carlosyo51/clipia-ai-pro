@@ -10,7 +10,6 @@ const fs = require("fs");
 const crypto = require("crypto");
 
 const app = express();
-
 app.use(cors());
 
 const PORT = process.env.PORT || 3000;
@@ -28,6 +27,37 @@ app.get("/", (req, res) => {
     status: "Servidor funcionando"
   });
 });
+
+function buildCropExpression(points) {
+  if (!points.length) {
+    return "max(0,min(iw-ow,(iw-ow)/2))";
+  }
+
+  let expression = String(points[points.length - 1].x);
+
+  for (let i = points.length - 2; i >= 0; i--) {
+    const a = points[i];
+    const b = points[i + 1];
+    const difference = b.time - a.time;
+
+    if (difference <= 0) continue;
+
+    const linear =
+      "(" + a.x + "+(" + b.x + "-" + a.x +
+      ")*(t-" + a.time + ")/" + difference + ")";
+
+    expression =
+      "if(lt(t," + b.time + ")," +
+      linear + "," + expression + ")";
+  }
+
+  expression =
+    "if(lt(t," + points[0].time + ")," +
+    points[0].x + "," + expression + ")";
+
+  return "max(0,min(iw-ow,(" +
+    expression + ")*iw-ow/2))";
+}
 
 app.post("/api/clip", upload.single("video"), (req, res) => {
   if (!req.file) {
@@ -52,6 +82,32 @@ app.post("/api/clip", upload.single("video"), (req, res) => {
     });
   }
 
+  let tracking = [];
+
+  try {
+    const received = JSON.parse(req.body.tracking || "[]");
+
+    if (Array.isArray(received)) {
+      tracking = received
+        .filter(point =>
+          Number.isFinite(Number(point.time)) &&
+          Number.isFinite(Number(point.x)) &&
+          Number(point.time) >= 0 &&
+          Number(point.time) <= duration &&
+          Number(point.x) >= 0 &&
+          Number(point.x) <= 1
+        )
+        .map(point => ({
+          time: Number(point.time),
+          x: Number(point.x)
+        }))
+        .sort((a, b) => a.time - b.time)
+        .slice(0, 250);
+    }
+  } catch (error) {
+    tracking = [];
+  }
+
   const id = crypto.randomUUID();
   const output = path.join(os.tmpdir(), id + ".mp4");
 
@@ -65,9 +121,12 @@ app.post("/api/clip", upload.single("video"), (req, res) => {
   ];
 
   if (format === "vertical") {
+    const cropX = buildCropExpression(tracking);
+
     args.push(
       "-vf",
-      "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
+      "scale=720:1280:force_original_aspect_ratio=increase," +
+      "crop=720:1280:x='" + cropX + "':y=0"
     );
   }
 
@@ -82,32 +141,51 @@ app.post("/api/clip", upload.single("video"), (req, res) => {
     output
   );
 
-  const process = spawn(ffmpegPath, args);
+  if (!ffmpegPath) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(500).json({
+      error: "No se encontró el motor FFmpeg."
+    });
+  }
 
+  const ffmpeg = spawn(ffmpegPath, args);
   let errorOutput = "";
 
-  process.stderr.on("data", data => {
+  ffmpeg.stderr.on("data", data => {
     errorOutput += data.toString();
+    if (errorOutput.length > 5000) {
+      errorOutput = errorOutput.slice(-5000);
+    }
   });
 
-  process.on("error", () => {
+  ffmpeg.on("error", () => {
     fs.unlink(req.file.path, () => {});
-    res.status(500).json({
-      error: "No se pudo iniciar el motor de video."
-    });
+    fs.unlink(output, () => {});
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: "No se pudo iniciar el motor de video."
+      });
+    }
   });
 
-  process.on("close", code => {
+  ffmpeg.on("close", code => {
     fs.unlink(req.file.path, () => {});
 
     if (code !== 0) {
       fs.unlink(output, () => {});
+
       if (!res.headersSent) {
         res.status(500).json({
           error: "No se pudo procesar el video.",
           details: errorOutput.slice(-1500)
         });
       }
+      return;
+    }
+
+    if (res.headersSent) {
+      fs.unlink(output, () => {});
       return;
     }
 
