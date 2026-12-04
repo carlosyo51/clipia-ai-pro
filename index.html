@@ -7,7 +7,9 @@
 <title>CLIPIA AI PRO</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   background: #0b1220;
@@ -68,7 +70,6 @@ video {
   color: #111;
   padding: 15px;
   border-radius: 10px;
-  display: none;
   margin-top: 15px;
   font-weight: bold;
   text-decoration: none;
@@ -88,15 +89,21 @@ video {
 
 <div class="card">
   <h2>1. Seleccionar video</h2>
+
   <input type="file" id="videoFile" accept="video/*">
-  <video id="player" controls playsinline></video>
-  <p id="videoInfo" class="small">Ningún video seleccionado.</p>
+
+  <video id="player" controls playsinline preload="metadata"></video>
+
+  <p id="videoInfo" class="small">
+    Ningún video seleccionado.
+  </p>
 </div>
 
 <div class="card">
   <h2>2. Preparar clip</h2>
 
   <p>Duración del clip</p>
+
   <select id="duration">
     <option value="30">30 segundos</option>
     <option value="60">1 minuto</option>
@@ -105,22 +112,30 @@ video {
   </select>
 
   <p>Segundo donde comienza</p>
+
   <input type="number" id="start" value="0" min="0" step="1">
 
   <p>Formato de video</p>
+
   <select id="format">
     <option value="vertical">Vertical 9:16</option>
     <option value="original">Formato original</option>
   </select>
 
-  <button id="exportBtn">CORTAR Y DESCARGAR CLIP</button>
+  <button id="exportBtn">
+    CORTAR Y DESCARGAR CLIP
+  </button>
 
-  <p id="status">Selecciona un video para comenzar.</p>
+  <p id="status">
+    Selecciona un video para comenzar.
+  </p>
 </div>
 
 <div class="card">
   <h2>3. Tu clip terminado</h2>
+
   <video id="resultPlayer" controls playsinline></video>
+
   <a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">
     GUARDAR MI CLIP
   </a>
@@ -149,26 +164,42 @@ const downloadLink = document.getElementById("downloadLink");
 let selectedFile = null;
 let loaded = false;
 let busy = false;
+let previewURL = null;
 let resultURL = null;
+let workerBlobURL = null;
 
 fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files[0];
 
   if (!selectedFile) return;
 
-  player.src = URL.createObjectURL(selectedFile);
+  if (previewURL) {
+    URL.revokeObjectURL(previewURL);
+  }
+
+  previewURL = URL.createObjectURL(selectedFile);
+
+  player.src = previewURL;
+  player.load();
 
   videoInfo.textContent =
     "Video: " + selectedFile.name +
     " · " + (selectedFile.size / 1024 / 1024).toFixed(1) + " MB";
 
   status.textContent = "Video seleccionado correctamente.";
+
   downloadLink.style.display = "none";
 });
 
 player.addEventListener("loadedmetadata", () => {
-  videoInfo.textContent +=
+  videoInfo.textContent =
+    "Video: " + selectedFile.name +
     " · Duración: " + Math.floor(player.duration) + " segundos";
+});
+
+player.addEventListener("error", () => {
+  status.textContent =
+    "No se pudo reproducir este video. Comprueba su formato.";
 });
 
 ffmpeg.on("log", ({ message }) => {
@@ -192,40 +223,53 @@ async function loadFFmpeg() {
     const base =
       "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
 
-    const workerURL = await toBlobURL(
-      "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js",
-      "text/javascript"
+    const workerSource =
+      'import "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js";';
+
+    const workerBlob = new Blob(
+      [workerSource],
+      { type: "text/javascript" }
     );
+
+    workerBlobURL = URL.createObjectURL(workerBlob);
+
+    status.textContent = "Preparando motor de video...";
 
     const coreURL = await toBlobURL(
       base + "/ffmpeg-core.js",
       "text/javascript"
     );
 
-    status.textContent = "Cargando motor de video...";
+    status.textContent = "Descargando componentes de video...";
 
     const wasmURL = await toBlobURL(
       base + "/ffmpeg-core.wasm",
       "application/wasm"
     );
 
+    status.textContent = "Iniciando motor de video...";
+
     await ffmpeg.load({
-      classWorkerURL: workerURL,
+      classWorkerURL: workerBlobURL,
       coreURL,
       wasmURL
     });
 
     loaded = true;
+
     status.textContent = "Motor de video listo.";
 
   } catch (error) {
-    status.textContent = "Error al cargar el motor: " + error.message;
-    console.error(error);
-    throw error;
-  }async function exportClip() {
-}async function exportClip() {
-  if (busy) return;
+    status.textContent =
+      "Error al cargar el motor: " + error.message;
 
+    console.error(error);
+
+    throw error;
+  }
+}
+
+async function exportClip() {
   if (busy) return;
 
   if (!selectedFile) {
@@ -233,12 +277,20 @@ async function loadFFmpeg() {
     return;
   }
 
-  const start = Number(document.getElementById("start").value);
-  const duration = Number(document.getElementById("duration").value);
-  const format = document.getElementById("format").value;
+  const start = Number(
+    document.getElementById("start").value
+  );
+
+  const duration = Number(
+    document.getElementById("duration").value
+  );
+
+  const format =
+    document.getElementById("format").value;
 
   if (!Number.isFinite(start) || start < 0) {
-    status.textContent = "Comprueba el segundo de inicio.";
+    status.textContent =
+      "Comprueba el segundo de inicio.";
     return;
   }
 
@@ -254,14 +306,14 @@ async function loadFFmpeg() {
   downloadLink.style.display = "none";
 
   try {
-
     await loadFFmpeg();
 
     status.textContent = "Preparando video...";
 
     const extension =
       (selectedFile.name.split(".").pop() || "mp4")
-      .toLowerCase().replace(/[^a-z0-9]/g, "");
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
 
     const inputName = "entrada." + extension;
 
@@ -271,11 +323,11 @@ async function loadFFmpeg() {
     );
 
     const args = [
-      "-i", inputName,
       "-ss", String(start),
+      "-i", inputName,
       "-t", String(duration),
       "-map", "0:v:0",
-      "-map", "0:a?",
+      "-map", "0:a?"
     ];
 
     if (format === "vertical") {
@@ -297,15 +349,19 @@ async function loadFFmpeg() {
       "clip.mp4"
     );
 
-    status.textContent = "Cortando y convirtiendo video...";
+    status.textContent =
+      "Cortando y convirtiendo video...";
 
     const exitCode = await ffmpeg.exec(args);
 
     if (exitCode !== 0) {
-      throw new Error("FFmpeg no pudo completar el corte.");
+      throw new Error(
+        "FFmpeg no pudo completar el corte."
+      );
     }
 
-    status.textContent = "Preparando tu archivo...";
+    status.textContent =
+      "Preparando tu archivo...";
 
     const data = await ffmpeg.readFile("clip.mp4");
 
@@ -331,17 +387,14 @@ async function loadFFmpeg() {
     await ffmpeg.deleteFile("clip.mp4");
 
   } catch (error) {
-
     console.error(error);
 
     status.textContent =
       "No se pudo procesar: " + error.message;
 
   } finally {
-
     busy = false;
     button.disabled = false;
-
   }
 }
 
