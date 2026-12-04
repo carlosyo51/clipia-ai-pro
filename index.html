@@ -5,321 +5,255 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLIPIA AI PRO</title>
-
 <style>
-* {
-  box-sizing: border-box;
-}
-
-body {
-  background: #0b1220;
-  color: white;
-  font-family: Arial, sans-serif;
-  text-align: center;
-  padding: 16px;
-  margin: 0;
-}
-
-h1 {
-  color: #64e5c2;
-  font-size: 30px;
-}
-
-.card {
-  background: #17243a;
-  padding: 18px;
-  border-radius: 15px;
-  margin: 18px auto;
-  max-width: 600px;
-}
-
-input, button, select {
-  width: 100%;
-  padding: 14px;
-  margin: 9px 0;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-button {
-  background: #16a085;
-  color: white;
-  border: 0;
-  font-weight: bold;
-}
-
-button:disabled {
-  opacity: .5;
-}
-
-video {
-  width: 100%;
-  margin-top: 12px;
-  border-radius: 10px;
-  background: black;
-}
-
-#status {
-  color: #64e5c2;
-  overflow-wrap: anywhere;
-}
-
-#downloadLink {
-  display: none;
-  background: #e0b43c;
-  color: #111;
-  padding: 15px;
-  border-radius: 10px;
-  margin-top: 15px;
-  font-weight: bold;
-  text-decoration: none;
-}
-
-.small {
-  color: #b7c5d8;
-  font-size: 13px;
-}
+*{box-sizing:border-box}
+body{background:#0b1220;color:white;font-family:Arial,sans-serif;text-align:center;padding:16px;margin:0}
+h1{color:#64e5c2;font-size:30px}
+.card{background:#17243a;padding:18px;border-radius:15px;margin:18px auto;max-width:600px}
+input,button,select{width:100%;padding:14px;margin:9px 0;border-radius:10px;font-size:16px}
+button{background:#16a085;color:white;border:0;font-weight:bold}
+button:disabled{opacity:.5}
+video{width:100%;margin-top:12px;border-radius:10px;background:black}
+#status{color:#64e5c2;overflow-wrap:anywhere}
+#downloadLink{display:none;background:#e0b43c;color:#111;padding:15px;border-radius:10px;margin-top:15px;font-weight:bold;text-decoration:none}
+.small{color:#b7c5d8;font-size:13px}
 </style>
 </head>
-
 <body>
 
 <h1>CLIPIA AI PRO</h1>
 <p>Tu estudio personal de creación de clips</p>
 
 <div class="card">
-  <h2>1. Seleccionar video</h2>
-
-  <input type="file" id="videoFile" accept="video/*">
-
-  <video id="player" controls playsinline preload="metadata"></video>
-
-  <p id="videoInfo" class="small">
-    Ningún video seleccionado.
-  </p>
+<h2>1. Seleccionar video</h2>
+<input type="file" id="videoFile" accept="video/*">
+<video id="player" controls playsinline preload="metadata"></video>
+<p id="videoInfo" class="small">Ningún video seleccionado.</p>
 </div>
 
 <div class="card">
-  <h2>2. Preparar clip</h2>
+<h2>2. Preparar clip</h2>
+<p>Duración del clip</p>
+<select id="duration">
+<option value="30">30 segundos</option>
+<option value="60">1 minuto</option>
+<option value="120">2 minutos</option>
+<option value="180">3 minutos</option>
+</select>
 
-  <p>Duración del clip</p>
+<p>Segundo donde comienza</p>
+<input type="number" id="start" value="0" min="0" step="1">
 
-  <select id="duration">
-    <option value="30">30 segundos</option>
-    <option value="60">1 minuto</option>
-    <option value="120">2 minutos</option>
-    <option value="180">3 minutos</option>
-  </select>
+<p>Formato de video</p>
+<select id="format">
+<option value="vertical">Vertical 9:16 inteligente</option>
+<option value="original">Formato original</option>
+</select>
 
-  <p>Segundo donde comienza</p>
-
-  <input type="number" id="start" value="0" min="0" step="1">
-
-  <p>Formato de video</p>
-
-  <select id="format">
-    <option value="vertical">Vertical 9:16</option>
-    <option value="original">Formato original</option>
-  </select>
-
-  <button id="exportBtn">
-    CORTAR Y DESCARGAR CLIP
-  </button>
-
-  <p id="status">
-    Selecciona un video para comenzar.
-  </p>
+<button id="exportBtn">CORTAR Y DESCARGAR CLIP</button>
+<p id="status">Selecciona un video para comenzar.</p>
 </div>
 
 <div class="card">
-  <h2>3. Tu clip terminado</h2>
-
-  <video id="resultPlayer" controls playsinline></video>
-
-  <a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">
-    GUARDAR MI CLIP
-  </a>
+<h2>3. Tu clip terminado</h2>
+<video id="resultPlayer" controls playsinline></video>
+<a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">GUARDAR MI CLIP</a>
 </div>
 
-<p class="small">CLIPIA AI PRO · Edición de video</p>
+<p class="small">CLIPIA AI PRO · Edición inteligente de video</p>
 
-<script>
+<script type="module">
+import {
+  FaceDetector,
+  FilesetResolver
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
-const SERVER_URL = "https://clipia-ai-pro.onrender.com";
+const SERVER_URL="https://clipia-ai-pro.onrender.com";
+const fileInput=document.getElementById("videoFile");
+const player=document.getElementById("player");
+const resultPlayer=document.getElementById("resultPlayer");
+const status=document.getElementById("status");
+const button=document.getElementById("exportBtn");
+const videoInfo=document.getElementById("videoInfo");
+const downloadLink=document.getElementById("downloadLink");
 
-const fileInput = document.getElementById("videoFile");
-const player = document.getElementById("player");
-const resultPlayer = document.getElementById("resultPlayer");
-const status = document.getElementById("status");
-const button = document.getElementById("exportBtn");
-const videoInfo = document.getElementById("videoInfo");
-const downloadLink = document.getElementById("downloadLink");
+let selectedFile=null;
+let previewURL=null;
+let resultURL=null;
+let busy=false;
+let detector=null;
 
-let selectedFile = null;
-let previewURL = null;
-let resultURL = null;
-let busy = false;
+function waitForSeek(video){
+  return new Promise((resolve,reject)=>{
+    const done=()=>{cleanup();resolve()};
+    const fail=()=>{cleanup();reject(new Error("No se pudo analizar el video."))};
+    const cleanup=()=>{
+      video.removeEventListener("seeked",done);
+      video.removeEventListener("error",fail);
+    };
+    video.addEventListener("seeked",done,{once:true});
+    video.addEventListener("error",fail,{once:true});
+  });
+}
 
-fileInput.addEventListener("change", () => {
-  selectedFile = fileInput.files[0];
+async function loadDetector(){
+  if(detector)return detector;
+  status.textContent="Preparando detección inteligente de rostros...";
+  const vision=await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  detector=await FaceDetector.createFromOptions(vision,{
+    baseOptions:{
+      modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
+    },
+    runningMode:"VIDEO",
+    minDetectionConfidence:0.5
+  });
+  return detector;
+}
 
-  if (!selectedFile) return;
+async function analyzeFaces(start,duration){
+  const faceDetector=await loadDetector();
+  const originalTime=player.currentTime;
+  const points=[];
+  const samples=Math.ceil(duration/1);
 
-  if (previewURL) {
-    URL.revokeObjectURL(previewURL);
+  for(let i=0;i<=samples;i++){
+    const second=Math.min(start+i,start+duration-0.1);
+    if(second<start)continue;
+
+    player.currentTime=second;
+    await waitForSeek(player);
+
+    const result=faceDetector.detectForVideo(
+      player,
+      Math.round(second*1000)
+    );
+
+    const faces=result.detections||[];
+    if(faces.length){
+      const boxes=faces.map(face=>face.boundingBox);
+      const center=boxes.reduce((sum,box)=>sum+box.originX+box.width/2,0)/boxes.length;
+      points.push({
+        time:Number((second-start).toFixed(2)),
+        x:Number((center/player.videoWidth).toFixed(4))
+      });
+    }
+
+    status.textContent="Analizando rostros: "+Math.round((i+1)/(samples+1)*100)+"%";
   }
 
-  previewURL = URL.createObjectURL(selectedFile);
+  player.currentTime=originalTime;
+  return points;
+}
 
-  player.src = previewURL;
+fileInput.addEventListener("change",()=>{
+  selectedFile=fileInput.files[0];
+  if(!selectedFile)return;
+
+  if(previewURL)URL.revokeObjectURL(previewURL);
+  previewURL=URL.createObjectURL(selectedFile);
+  player.src=previewURL;
   player.load();
 
-  videoInfo.textContent =
-    "Video: " + selectedFile.name +
-    " · " + (selectedFile.size / 1024 / 1024).toFixed(1) + " MB";
+  videoInfo.textContent="Video: "+selectedFile.name+
+    " · "+(selectedFile.size/1024/1024).toFixed(1)+" MB";
 
-  status.textContent = "Video seleccionado correctamente.";
+  status.textContent="Video seleccionado correctamente.";
+  downloadLink.style.display="none";
 
-  downloadLink.style.display = "none";
-
-  if (resultURL) {
-    URL.revokeObjectURL(resultURL);
-    resultURL = null;
-  }
-
+  if(resultURL)URL.revokeObjectURL(resultURL);
+  resultURL=null;
   resultPlayer.removeAttribute("src");
   resultPlayer.load();
 });
 
-player.addEventListener("loadedmetadata", () => {
-  if (!selectedFile) return;
-
-  videoInfo.textContent =
-    "Video: " + selectedFile.name +
-    " · Duración: " + Math.floor(player.duration) + " segundos";
+player.addEventListener("loadedmetadata",()=>{
+  if(selectedFile){
+    videoInfo.textContent="Video: "+selectedFile.name+
+      " · Duración: "+Math.floor(player.duration)+" segundos";
+  }
 });
 
-player.addEventListener("error", () => {
-  status.textContent = "No se pudo reproducir este video.";
-});
-
-async function exportClip() {
-
-  if (busy) return;
-
-  if (!selectedFile) {
-    status.textContent = "Primero selecciona un video.";
+async function exportClip(){
+  if(busy)return;
+  if(!selectedFile){
+    status.textContent="Primero selecciona un video.";
     return;
   }
 
-  const start = Number(
-    document.getElementById("start").value
-  );
+  const start=Number(document.getElementById("start").value);
+  const duration=Number(document.getElementById("duration").value);
+  const format=document.getElementById("format").value;
 
-  const duration = Number(
-    document.getElementById("duration").value
-  );
-
-  const format =
-    document.getElementById("format").value;
-
-  if (!Number.isFinite(start) || start < 0) {
-    status.textContent = "Comprueba el segundo de inicio.";
+  if(!Number.isFinite(start)||start<0){
+    status.textContent="Comprueba el segundo de inicio.";
     return;
   }
 
-  if (!Number.isFinite(player.duration) ||
-      start + duration > player.duration) {
-    status.textContent =
-      "El clip supera la duración del video. Reduce el tiempo.";
+  if(!Number.isFinite(player.duration)||start+duration>player.duration){
+    status.textContent="El clip supera la duración del video.";
     return;
   }
 
-  busy = true;
-  button.disabled = true;
-  downloadLink.style.display = "none";
+  busy=true;
+  button.disabled=true;
+  downloadLink.style.display="none";
 
-  status.textContent =
-    "Conectando con el servidor de video...";
+  try{
+    let tracking=[];
 
-  try {
-
-    const formData = new FormData();
-
-    formData.append("video", selectedFile);
-    formData.append("start", String(start));
-    formData.append("duration", String(duration));
-    formData.append("format", format);
-
-    status.textContent =
-      "Enviando video al servidor. Espera...";
-
-    const response = await fetch(
-      SERVER_URL + "/api/clip",
-      {
-        method: "POST",
-        body: formData
+    if(format==="vertical"){
+      tracking=await analyzeFaces(start,duration);
+      if(!tracking.length){
+        status.textContent="No se detectaron rostros. Se usará el encuadre central.";
       }
-    );
-
-    if (!response.ok) {
-      let errorMessage = "Error del servidor.";
-
-      try {
-        const errorData = await response.json();
-        errorMessage =
-          errorData.error || errorMessage;
-
-        if (errorData.details) {
-          console.error(errorData.details);
-        }
-      } catch (e) {
-        errorMessage = await response.text();
-      }
-
-      throw new Error(errorMessage);
     }
 
-    status.textContent =
-      "Video procesado. Recibiendo tu clip...";
+    const formData=new FormData();
+    formData.append("video",selectedFile);
+    formData.append("start",String(start));
+    formData.append("duration",String(duration));
+    formData.append("format",format);
+    formData.append("tracking",JSON.stringify(tracking));
 
-    const blob = await response.blob();
+    status.textContent="Enviando video al servidor...";
 
-    if (!blob.size) {
-      throw new Error("El servidor devolvió un archivo vacío.");
+    const response=await fetch(SERVER_URL+"/api/clip",{
+      method:"POST",
+      body:formData
+    });
+
+    if(!response.ok){
+      let message="Error del servidor.";
+      try{
+        const data=await response.json();
+        message=data.error||message;
+      }catch(e){}
+      throw new Error(message);
     }
 
-    if (resultURL) {
-      URL.revokeObjectURL(resultURL);
-    }
+    status.textContent="Recibiendo tu clip...";
+    const blob=await response.blob();
+    if(!blob.size)throw new Error("El archivo recibido está vacío.");
 
-    resultURL = URL.createObjectURL(blob);
+    if(resultURL)URL.revokeObjectURL(resultURL);
+    resultURL=URL.createObjectURL(blob);
+    resultPlayer.src=resultURL;
+    downloadLink.href=resultURL;
+    downloadLink.style.display="block";
+    status.textContent="¡Clip creado! Ya puedes guardarlo.";
 
-    resultPlayer.src = resultURL;
-
-    downloadLink.href = resultURL;
-    downloadLink.style.display = "block";
-
-    status.textContent =
-      "¡Clip creado correctamente! Ya puedes guardarlo.";
-
-  } catch (error) {
-
-    console.error("Error completo:", error);
-
-    status.textContent =
-      "No se pudo procesar: " + error.message;
-
-  } finally {
-
-    busy = false;
-    button.disabled = false;
-
+  }catch(error){
+    console.error(error);
+    status.textContent="No se pudo procesar: "+error.message;
+  }finally{
+    busy=false;
+    button.disabled=false;
   }
 }
 
-button.addEventListener("click", exportClip);
-
+button.addEventListener("click",exportClip);
 </script>
 </body>
 </html>
