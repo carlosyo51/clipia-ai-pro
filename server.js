@@ -8,21 +8,34 @@ const os = require("os");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { google } = require("googleapis");
+const { pipeline } = require("stream/promises");
 
 const app = express();
 app.use(cors());
 
 const PORT = process.env.PORT || 3000;
+const MAX_FILE_SIZE = 500 * 1024 * 1024;
+const PROJECT_NUMBER = "156784019894";
 
 const upload = multer({
   dest: os.tmpdir(),
-  limits: { fileSize: 500 * 1024 * 1024 }
+  limits: { fileSize: MAX_FILE_SIZE }
 });
 
 app.get("/", (req, res) => {
   res.json({
     app: "CLIPIA AI PRO",
     status: "Servidor funcionando"
+  });
+});
+
+// Configuración pública necesaria para Google Picker.
+app.get("/api/config", (req, res) => {
+  res.json({
+    clientId: process.env.GOOGLE_CLIENT_ID || "",
+    apiKey: process.env.GOOGLE_API_KEY || "",
+    appId: PROJECT_NUMBER
   });
 });
 
@@ -50,17 +63,13 @@ function detectBlackBorders(input, start, duration) {
     detector.on("error", reject);
 
     detector.on("close", code => {
-      if (code !== 0) {
-        return resolve(null);
-      }
+      if (code !== 0) return resolve(null);
 
       const matches = [
         ...logs.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)
       ];
 
-      if (!matches.length) {
-        return resolve(null);
-      }
+      if (!matches.length) return resolve(null);
 
       const last = matches[matches.length - 1];
 
@@ -74,48 +83,38 @@ function detectBlackBorders(input, start, duration) {
   });
 }
 
-app.post("/api/clip", upload.single("video"), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({
-      error: "No se recibió ningún video."
-    });
-  }
+function removeFile(file) {
+  if (file) fs.unlink(file, () => {});
+}
 
-  const start = Number(req.body.start);
-  const duration = Number(req.body.duration);
-  const format = req.body.format;
-
-  if (
-    !Number.isFinite(start) ||
-    start < 0 ||
-    ![30, 60, 120, 180].includes(duration) ||
-    !["vertical", "original"].includes(format)
-  ) {
-    fs.unlink(req.file.path, () => {});
-    return res.status(400).json({
-      error: "Los datos del clip no son válidos."
-    });
-  }
-
-  if (!ffmpegPath) {
-    fs.unlink(req.file.path, () => {});
-    return res.status(500).json({
-      error: "No se encontró el motor FFmpeg."
-    });
-  }
-
-  const id = crypto.randomUUID();
-  const output = path.join(os.tmpdir(), id + ".mp4");
+// Procesa el video y entrega el clip terminado.
+async function processVideo(input, start, duration, format, res) {
+  let output = null;
 
   try {
+    if (
+      !Number.isFinite(start) ||
+      start < 0 ||
+      ![30, 60, 120, 180].includes(duration) ||
+      !["vertical", "original"].includes(format)
+    ) {
+      return res.status(400).json({
+        error: "Los datos del clip no son válidos."
+      });
+    }
+
+    if (!ffmpegPath) {
+      return res.status(500).json({
+        error: "No se encontró el motor FFmpeg."
+      });
+    }
+
+    output = path.join(os.tmpdir(), crypto.randomUUID() + ".mp4");
+
     let videoFilter = null;
 
     if (format === "vertical") {
-      const crop = await detectBlackBorders(
-        req.file.path,
-        start,
-        duration
-      );
+      const crop = await detectBlackBorders(input, start, duration);
 
       if (crop) {
         videoFilter =
@@ -133,7 +132,7 @@ app.post("/api/clip", upload.single("video"), async (req, res) => {
     const args = [
       "-y",
       "-ss", String(start),
-      "-i", req.file.path,
+      "-i", input,
       "-t", String(duration),
       "-map", "0:v:0",
       "-map", "0:a?"
@@ -154,63 +153,148 @@ app.post("/api/clip", upload.single("video"), async (req, res) => {
       output
     );
 
-    const ffmpeg = spawn(ffmpegPath, args);
-    let errorOutput = "";
+    await new Promise((resolve, reject) => {
+      const ffmpeg = spawn(ffmpegPath, args);
+      let errorOutput = "";
 
-    ffmpeg.stderr.on("data", data => {
-      errorOutput += data.toString();
-      if (errorOutput.length > 5000) {
-        errorOutput = errorOutput.slice(-5000);
-      }
-    });
-
-    ffmpeg.on("error", () => {
-      fs.unlink(req.file.path, () => {});
-      fs.unlink(output, () => {});
-
-      if (!res.headersSent) {
-        res.status(500).json({
-          error: "No se pudo iniciar el motor de video."
-        });
-      }
-    });
-
-    ffmpeg.on("close", code => {
-      fs.unlink(req.file.path, () => {});
-
-      if (code !== 0) {
-        fs.unlink(output, () => {});
-
-        if (!res.headersSent) {
-          res.status(500).json({
-            error: "No se pudo procesar el video.",
-            details: errorOutput.slice(-1500)
-          });
+      ffmpeg.stderr.on("data", data => {
+        errorOutput += data.toString();
+        if (errorOutput.length > 5000) {
+          errorOutput = errorOutput.slice(-5000);
         }
-        return;
-      }
+      });
 
-      if (res.headersSent) {
-        fs.unlink(output, () => {});
-        return;
-      }
+      ffmpeg.on("error", reject);
 
-      res.download(output, "CLIPIA_AI_PRO.mp4", err => {
-        fs.unlink(output, () => {});
-
-        if (err) {
-          console.error("Error al enviar el clip:", err);
-        }
+      ffmpeg.on("close", code => {
+        if (code === 0) return resolve();
+        reject(new Error(errorOutput.slice(-1500) || "Error de FFmpeg."));
       });
     });
 
+    res.download(output, "CLIPIA_AI_PRO.mp4", err => {
+      removeFile(output);
+      if (err) console.error("Error al enviar el clip:", err);
+    });
+
   } catch (error) {
-    fs.unlink(req.file.path, () => {});
-    fs.unlink(output, () => {});
+    console.error("Error procesando video:", error);
 
     if (!res.headersSent) {
       res.status(500).json({
-        error: "No se pudo analizar el video."
+        error: "No se pudo procesar el video.",
+        details: error.message
+      });
+    }
+
+    removeFile(output);
+  } finally {
+    removeFile(input);
+  }
+}
+
+// Procesar videos cargados desde el dispositivo.
+app.post("/api/clip", upload.single("video"), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({
+      error: "No se recibió ningún video."
+    });
+  }
+
+  await processVideo(
+    req.file.path,
+    Number(req.body.start),
+    Number(req.body.duration),
+    req.body.format,
+    res
+  );
+});
+
+// Procesar videos seleccionados desde Google Drive.
+app.post("/api/clip-drive", express.json(), async (req, res) => {
+  const { fileId, accessToken, start, duration, format } = req.body || {};
+
+  if (!fileId || !accessToken) {
+    return res.status(400).json({
+      error: "Falta seleccionar un video o conectar Google Drive."
+    });
+  }
+
+  const startValue = Number(start);
+  const durationValue = Number(duration);
+
+  if (
+    !Number.isFinite(startValue) ||
+    startValue < 0 ||
+    ![30, 60, 120, 180].includes(durationValue) ||
+    !["vertical", "original"].includes(format)
+  ) {
+    return res.status(400).json({
+      error: "Los datos del clip no son válidos."
+    });
+  }
+
+  const input = path.join(os.tmpdir(), crypto.randomUUID() + ".video");
+
+  try {
+    const auth = new google.auth.OAuth2();
+    auth.setCredentials({ access_token: accessToken });
+
+    const drive = google.drive({
+      version: "v3",
+      auth
+    });
+
+    const metadata = await drive.files.get({
+      fileId,
+      fields: "id,name,mimeType,size"
+    });
+
+    const file = metadata.data;
+
+    if (!file.mimeType || !file.mimeType.startsWith("video/")) {
+      return res.status(400).json({
+        error: "El archivo seleccionado no parece ser un video."
+      });
+    }
+
+    if (file.size && Number(file.size) > MAX_FILE_SIZE) {
+      return res.status(413).json({
+        error: "El video supera el límite de 500 MB."
+      });
+    }
+
+    const download = await drive.files.get(
+      {
+        fileId,
+        alt: "media"
+      },
+      {
+        responseType: "stream"
+      }
+    );
+
+    await pipeline(
+      download.data,
+      fs.createWriteStream(input)
+    );
+
+    await processVideo(
+      input,
+      startValue,
+      durationValue,
+      format,
+      res
+    );
+
+  } catch (error) {
+    console.error("Error con Google Drive:", error);
+    removeFile(input);
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: "No se pudo obtener el video de Google Drive.",
+        details: error.message
       });
     }
   }
