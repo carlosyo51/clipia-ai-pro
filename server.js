@@ -30,7 +30,6 @@ app.get("/", (req, res) => {
   });
 });
 
-// Configuración pública necesaria para Google Picker.
 app.get("/api/config", (req, res) => {
   res.json({
     clientId: process.env.GOOGLE_CLIENT_ID || "",
@@ -39,7 +38,11 @@ app.get("/api/config", (req, res) => {
   });
 });
 
-// Detecta los bordes negros del video.
+function removeFile(file) {
+  if (file) fs.unlink(file, () => {});
+}
+
+// Detectar bordes negros.
 function detectBlackBorders(input, start, duration) {
   return new Promise((resolve, reject) => {
     const args = [
@@ -83,11 +86,7 @@ function detectBlackBorders(input, start, duration) {
   });
 }
 
-function removeFile(file) {
-  if (file) fs.unlink(file, () => {});
-}
-
-// Procesa el video y entrega el clip terminado.
+// Procesar y cortar video.
 async function processVideo(input, start, duration, format, res) {
   let output = null;
 
@@ -105,7 +104,7 @@ async function processVideo(input, start, duration, format, res) {
 
     if (!ffmpegPath) {
       return res.status(500).json({
-        error: "No se encontró el motor FFmpeg."
+        error: "No se encontró FFmpeg."
       });
     }
 
@@ -174,7 +173,7 @@ async function processVideo(input, start, duration, format, res) {
 
     res.download(output, "CLIPIA_AI_PRO.mp4", err => {
       removeFile(output);
-      if (err) console.error("Error al enviar el clip:", err);
+      if (err) console.error("Error enviando clip:", err);
     });
 
   } catch (error) {
@@ -193,7 +192,258 @@ async function processVideo(input, start, duration, format, res) {
   }
 }
 
-// Procesar videos cargados desde el dispositivo.
+// Analizar video con Gemini.
+async function analyzeWithGemini(input, mimeType, desiredDuration) {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("Falta configurar GEMINI_API_KEY en Render.");
+  }
+
+  const { GoogleGenAI } = await import("@google/genai");
+
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY
+  });
+
+  const video = await ai.files.upload({
+    file: input,
+    config: {
+      mimeType: mimeType || "video/mp4"
+    }
+  });
+
+  let readyFile = video;
+  let attempts = 0;
+
+  while (
+    !readyFile.state ||
+    readyFile.state.toString() !== "ACTIVE"
+  ) {
+    if (readyFile.state &&
+        readyFile.state.toString() === "FAILED") {
+      throw new Error("Gemini no pudo procesar el video.");
+    }
+
+    if (attempts >= 60) {
+      throw new Error("El análisis está tardando demasiado. Inténtalo otra vez.");
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 5000));
+
+    readyFile = await ai.files.get({
+      name: video.name
+    });
+
+    attempts++;
+  }
+
+  const prompt = `
+Analiza este video completo, incluyendo sus conversaciones,
+audio, reacciones y situaciones.
+
+Tu trabajo es encontrar los mejores momentos para crear clips
+atractivos para Facebook, Instagram y TikTok.
+
+Busca especialmente:
+- Preguntas sorprendentes.
+- Respuestas inesperadas.
+- Discusiones y confrontaciones.
+- Reacciones espontáneas.
+- Momentos graciosos.
+- Frases impactantes.
+- Situaciones que despierten curiosidad.
+- Conversaciones con potencial viral.
+
+Duración deseada de cada clip: ${desiredDuration} segundos.
+
+Selecciona hasta 8 momentos realmente interesantes.
+Evita repetir momentos y evita inventar situaciones.
+
+Devuelve exclusivamente JSON válido, sin Markdown ni explicaciones,
+con esta estructura:
+
+{
+  "clips": [
+    {
+      "startSeconds": 30,
+      "endSeconds": 90,
+      "title": "Título atractivo",
+      "reason": "Por qué este momento puede interesar",
+      "score": 95
+    }
+  ]
+}
+
+Las marcas de tiempo deben corresponder al video original.
+El inicio debe ser menor que el final.
+Ordena los momentos por puntuación, del más interesante
+al menos interesante.
+`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3.8-flash",
+    contents: [{
+      role: "user",
+      parts: [
+        {
+          fileData: {
+            fileUri: readyFile.uri,
+            mimeType: readyFile.mimeType
+          }
+        },
+        {
+          text: prompt
+        }
+      ]
+    }]
+  });
+
+  const answer = response.text || "";
+  const clean = answer
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+
+  const first = clean.indexOf("{");
+  const last = clean.lastIndexOf("}");
+
+  if (first === -1 || last === -1) {
+    throw new Error("Gemini no devolvió resultados válidos.");
+  }
+
+  const result = JSON.parse(clean.slice(first, last + 1));
+
+  const clips = (result.clips || [])
+    .filter(clip =>
+      Number.isFinite(Number(clip.startSeconds)) &&
+      Number.isFinite(Number(clip.endSeconds)) &&
+      Number(clip.startSeconds) >= 0 &&
+      Number(clip.endSeconds) > Number(clip.startSeconds)
+    )
+    .slice(0, 8)
+    .map(clip => ({
+      startSeconds: Number(clip.startSeconds),
+      endSeconds: Number(clip.endSeconds),
+      title: String(clip.title || "Momento interesante"),
+      reason: String(clip.reason || ""),
+      score: Math.max(0, Math.min(100, Number(clip.score) || 0))
+    }));
+
+  return { clips };
+}
+
+// Analizar video cargado desde el dispositivo.
+app.post("/api/analyze", upload.single("video"), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({
+      error: "No se recibió ningún video."
+    });
+  }
+
+  try {
+    const duration = Number(req.body.duration) || 60;
+
+    const result = await analyzeWithGemini(
+      req.file.path,
+      req.file.mimetype,
+      duration
+    );
+
+    res.json(result);
+
+  } catch (error) {
+    console.error("Error Gemini:", error);
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: "No se pudo analizar el video.",
+        details: error.message
+      });
+    }
+  } finally {
+    removeFile(req.file.path);
+  }
+});
+
+// Analizar video seleccionado en Google Drive.
+app.post("/api/analyze-drive", express.json(), async (req, res) => {
+  const { fileId, accessToken, duration } = req.body || {};
+
+  if (!fileId || !accessToken) {
+    return res.status(400).json({
+      error: "Selecciona un video y conecta Google Drive."
+    });
+  }
+
+  const input = path.join(os.tmpdir(), crypto.randomUUID() + ".video");
+
+  try {
+    const auth = new google.auth.OAuth2();
+    auth.setCredentials({
+      access_token: accessToken
+    });
+
+    const drive = google.drive({
+      version: "v3",
+      auth
+    });
+
+    const metadata = await drive.files.get({
+      fileId,
+      fields: "id,name,mimeType,size"
+    });
+
+    const file = metadata.data;
+
+    if (!file.mimeType || !file.mimeType.startsWith("video/")) {
+      return res.status(400).json({
+        error: "El archivo seleccionado no es un video."
+      });
+    }
+
+    if (file.size && Number(file.size) > MAX_FILE_SIZE) {
+      return res.status(413).json({
+        error: "El video supera el límite de 500 MB."
+      });
+    }
+
+    const download = await drive.files.get(
+      {
+        fileId,
+        alt: "media"
+      },
+      {
+        responseType: "stream"
+      }
+    );
+
+    await pipeline(
+      download.data,
+      fs.createWriteStream(input)
+    );
+
+    const result = await analyzeWithGemini(
+      input,
+      file.mimeType,
+      Number(duration) || 60
+    );
+
+    res.json(result);
+
+  } catch (error) {
+    console.error("Error analizando video de Drive:", error);
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: "No se pudo analizar el video de Drive.",
+        details: error.message
+      });
+    }
+  } finally {
+    removeFile(input);
+  }
+});
+
+// Cortar video del dispositivo.
 app.post("/api/clip", upload.single("video"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
@@ -210,7 +460,7 @@ app.post("/api/clip", upload.single("video"), async (req, res) => {
   );
 });
 
-// Procesar videos seleccionados desde Google Drive.
+// Cortar video de Google Drive.
 app.post("/api/clip-drive", express.json(), async (req, res) => {
   const { fileId, accessToken, start, duration, format } = req.body || {};
 
@@ -238,7 +488,9 @@ app.post("/api/clip-drive", express.json(), async (req, res) => {
 
   try {
     const auth = new google.auth.OAuth2();
-    auth.setCredentials({ access_token: accessToken });
+    auth.setCredentials({
+      access_token: accessToken
+    });
 
     const drive = google.drive({
       version: "v3",
@@ -254,7 +506,7 @@ app.post("/api/clip-drive", express.json(), async (req, res) => {
 
     if (!file.mimeType || !file.mimeType.startsWith("video/")) {
       return res.status(400).json({
-        error: "El archivo seleccionado no parece ser un video."
+        error: "El archivo seleccionado no es un video."
       });
     }
 
