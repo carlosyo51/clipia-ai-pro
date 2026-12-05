@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLIPIA AI PRO</title>
+
 <style>
 *{box-sizing:border-box}
 body{background:#0b1220;color:white;font-family:Arial,sans-serif;text-align:center;padding:16px;margin:0}
@@ -17,8 +18,10 @@ video{width:100%;margin-top:12px;border-radius:10px;background:black}
 #status{color:#64e5c2;overflow-wrap:anywhere}
 #downloadLink{display:none;background:#e0b43c;color:#111;padding:15px;border-radius:10px;margin-top:15px;font-weight:bold;text-decoration:none}
 .small{color:#b7c5d8;font-size:13px}
+.driveButton{background:#4285f4}
 </style>
 </head>
+
 <body>
 
 <h1>CLIPIA AI PRO</h1>
@@ -26,14 +29,25 @@ video{width:100%;margin-top:12px;border-radius:10px;background:black}
 
 <div class="card">
 <h2>1. Seleccionar video</h2>
+
 <input type="file" id="videoFile" accept="video/*">
+
+<button type="button" id="driveButton" class="driveButton">
+SELECCIONAR VIDEO DE GOOGLE DRIVE
+</button>
+
+<p class="small">También puedes elegir un video guardado en tu dispositivo.</p>
+
 <video id="player" controls playsinline preload="metadata"></video>
+
 <p id="videoInfo" class="small">Ningún video seleccionado.</p>
 </div>
 
 <div class="card">
 <h2>2. Preparar clip</h2>
+
 <p>Duración del clip</p>
+
 <select id="duration">
 <option value="30">30 segundos</option>
 <option value="60">1 minuto</option>
@@ -45,39 +59,50 @@ video{width:100%;margin-top:12px;border-radius:10px;background:black}
 <input type="number" id="start" value="0" min="0" step="1">
 
 <p>Formato de video</p>
+
 <select id="format">
 <option value="vertical">Vertical 9:16 inteligente</option>
 <option value="original">Formato original</option>
 </select>
 
 <button id="exportBtn">CORTAR Y DESCARGAR CLIP</button>
+
 <p id="status">Selecciona un video para comenzar.</p>
 </div>
 
 <div class="card">
 <h2>3. Tu clip terminado</h2>
+
 <video id="resultPlayer" controls playsinline></video>
-<a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">GUARDAR MI CLIP</a>
+
+<a id="downloadLink" href="#" download="CLIPIA_AI_PRO.mp4">
+GUARDAR MI CLIP
+</a>
 </div>
 
 <p class="small">CLIPIA AI PRO · Edición inteligente de video</p>
 
 <script type="module">
+
 import {
   FaceDetector,
   FilesetResolver
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
 const SERVER_URL="https://clipia-ai-pro.onrender.com";
+
 const fileInput=document.getElementById("videoFile");
 const player=document.getElementById("player");
 const resultPlayer=document.getElementById("resultPlayer");
 const status=document.getElementById("status");
 const button=document.getElementById("exportBtn");
+const driveButton=document.getElementById("driveButton");
 const videoInfo=document.getElementById("videoInfo");
 const downloadLink=document.getElementById("downloadLink");
 
 let selectedFile=null;
+let selectedDriveFile=null;
+let driveAccessToken=null;
 let previewURL=null;
 let resultURL=null;
 let busy=false;
@@ -87,10 +112,12 @@ function waitForSeek(video){
   return new Promise((resolve,reject)=>{
     const done=()=>{cleanup();resolve()};
     const fail=()=>{cleanup();reject(new Error("No se pudo analizar el video."))};
+
     const cleanup=()=>{
       video.removeEventListener("seeked",done);
       video.removeEventListener("error",fail);
     };
+
     video.addEventListener("seeked",done,{once:true});
     video.addEventListener("error",fail,{once:true});
   });
@@ -98,10 +125,13 @@ function waitForSeek(video){
 
 async function loadDetector(){
   if(detector)return detector;
-  status.textContent="Preparando detección inteligente de rostros...";
+
+  status.textContent="Preparando detección de rostros...";
+
   const vision=await FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
   );
+
   detector=await FaceDetector.createFromOptions(vision,{
     baseOptions:{
       modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
@@ -109,6 +139,7 @@ async function loadDetector(){
     runningMode:"VIDEO",
     minDetectionConfidence:0.5
   });
+
   return detector;
 }
 
@@ -120,7 +151,6 @@ async function analyzeFaces(start,duration){
 
   for(let i=0;i<=samples;i++){
     const second=Math.min(start+i,start+duration-0.1);
-    if(second<start)continue;
 
     player.currentTime=second;
     await waitForSeek(player);
@@ -131,28 +161,188 @@ async function analyzeFaces(start,duration){
     );
 
     const faces=result.detections||[];
+
     if(faces.length){
       const boxes=faces.map(face=>face.boundingBox);
-      const center=boxes.reduce((sum,box)=>sum+box.originX+box.width/2,0)/boxes.length;
+
+      const center=boxes.reduce(
+        (sum,box)=>sum+box.originX+box.width/2,0
+      )/boxes.length;
+
       points.push({
         time:Number((second-start).toFixed(2)),
         x:Number((center/player.videoWidth).toFixed(4))
       });
     }
 
-    status.textContent="Analizando rostros: "+Math.round((i+1)/(samples+1)*100)+"%";
+    status.textContent="Analizando rostros: "+
+      Math.round((i+1)/(samples+1)*100)+"%";
   }
 
   player.currentTime=originalTime;
   return points;
 }
 
+function loadScript(src){
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src=src;
+    script.onload=resolve;
+    script.onerror=()=>reject(new Error("No se pudo cargar Google."));
+    document.head.appendChild(script);
+  });
+}
+
+// Conectar Google Drive.
+async function connectGoogleDrive(){
+
+  driveButton.disabled=true;
+  status.textContent="Conectando con Google Drive...";
+
+  try{
+
+    const configResponse=await fetch(SERVER_URL+"/api/config");
+
+    if(!configResponse.ok){
+      throw new Error("No se pudo obtener la configuración.");
+    }
+
+    const config=await configResponse.json();
+
+    if(!config.clientId||!config.apiKey||!config.appId){
+      throw new Error("Falta la configuración de Google.");
+    }
+
+    await loadScript("https://accounts.google.com/gsi/client");
+    await loadScript("https://apis.google.com/js/api.js");
+
+    await new Promise((resolve,reject)=>{
+      window.gapi.load("picker",{
+        callback:resolve,
+        onerror:()=>reject(new Error("No se pudo cargar Google Picker."))
+      });
+    });
+
+    const tokenClient=window.google.accounts.oauth2.initTokenClient({
+
+      client_id:config.clientId,
+
+      scope:"https://www.googleapis.com/auth/drive.file",
+
+      callback:(tokenResponse)=>{
+
+        if(tokenResponse.error){
+          status.textContent="No se pudo autorizar Google Drive.";
+          driveButton.disabled=false;
+          return;
+        }
+
+        driveAccessToken=tokenResponse.access_token;
+
+        showDrivePicker(config);
+      }
+
+    });
+
+    tokenClient.requestAccessToken({
+      prompt:"consent"
+    });
+
+  }catch(error){
+
+    console.error(error);
+    status.textContent="Error al conectar Drive: "+error.message;
+    driveButton.disabled=false;
+
+  }
+}
+
+// Abrir selector de videos de Drive.
+function showDrivePicker(config){
+
+  const view=new window.google.picker.DocsView(
+    window.google.picker.ViewId.DOCS
+  );
+
+  view.setMimeTypes(
+    "video/mp4,video/quicktime,video/webm,video/x-matroska,video/3gpp,video/x-msvideo"
+  );
+
+  view.setIncludeFolders(false);
+
+  const picker=new window.google.picker.PickerBuilder()
+
+    .setAppId(config.appId)
+
+    .setDeveloperKey(config.apiKey)
+
+    .setOAuthToken(driveAccessToken)
+
+    .setOrigin(window.location.protocol+"//"+window.location.host)
+
+    .addView(view)
+
+    .setCallback((data)=>{
+
+      if(data.action===window.google.picker.Action.PICKED){
+
+        const file=data.docs[0];
+
+        selectedDriveFile={
+          id:file.id,
+          name:file.name,
+          mimeType:file.mimeType
+        };
+
+        selectedFile=null;
+
+        player.removeAttribute("src");
+        player.load();
+
+        if(previewURL){
+          URL.revokeObjectURL(previewURL);
+          previewURL=null;
+        }
+
+        fileInput.value="";
+
+        videoInfo.textContent="Video de Google Drive: "+file.name;
+
+        status.textContent="Video de Drive seleccionado correctamente.";
+
+        downloadLink.style.display="none";
+
+      }
+
+      if(data.action===window.google.picker.Action.CANCEL){
+        status.textContent="Selección cancelada.";
+      }
+
+      driveButton.disabled=false;
+
+    })
+
+    .build();
+
+  picker.setVisible(true);
+}
+
+driveButton.addEventListener("click",connectGoogleDrive);
+
+// Seleccionar video del dispositivo.
 fileInput.addEventListener("change",()=>{
+
   selectedFile=fileInput.files[0];
+
   if(!selectedFile)return;
 
+  selectedDriveFile=null;
+  driveAccessToken=null;
+
   if(previewURL)URL.revokeObjectURL(previewURL);
+
   previewURL=URL.createObjectURL(selectedFile);
+
   player.src=previewURL;
   player.load();
 
@@ -160,24 +350,31 @@ fileInput.addEventListener("change",()=>{
     " · "+(selectedFile.size/1024/1024).toFixed(1)+" MB";
 
   status.textContent="Video seleccionado correctamente.";
+
   downloadLink.style.display="none";
 
   if(resultURL)URL.revokeObjectURL(resultURL);
+
   resultURL=null;
   resultPlayer.removeAttribute("src");
   resultPlayer.load();
+
 });
 
 player.addEventListener("loadedmetadata",()=>{
+
   if(selectedFile){
     videoInfo.textContent="Video: "+selectedFile.name+
       " · Duración: "+Math.floor(player.duration)+" segundos";
   }
+
 });
 
 async function exportClip(){
+
   if(busy)return;
-  if(!selectedFile){
+
+  if(!selectedFile&&!selectedDriveFile){
     status.textContent="Primero selecciona un video.";
     return;
   }
@@ -191,69 +388,123 @@ async function exportClip(){
     return;
   }
 
-  if(!Number.isFinite(player.duration)||start+duration>player.duration){
+  if(selectedFile&&
+     (!Number.isFinite(player.duration)||start+duration>player.duration)){
+
     status.textContent="El clip supera la duración del video.";
     return;
+
   }
 
   busy=true;
   button.disabled=true;
+  driveButton.disabled=true;
   downloadLink.style.display="none";
 
   try{
-    let tracking=[];
 
-    if(format==="vertical"){
-      tracking=await analyzeFaces(start,duration);
-      if(!tracking.length){
-        status.textContent="No se detectaron rostros. Se usará el encuadre central.";
+    let response;
+
+    if(selectedFile){
+
+      let tracking=[];
+
+      if(format==="vertical"){
+        tracking=await analyzeFaces(start,duration);
       }
+
+      const formData=new FormData();
+
+      formData.append("video",selectedFile);
+      formData.append("start",String(start));
+      formData.append("duration",String(duration));
+      formData.append("format",format);
+      formData.append("tracking",JSON.stringify(tracking));
+
+      status.textContent="Enviando video al servidor...";
+
+      response=await fetch(SERVER_URL+"/api/clip",{
+        method:"POST",
+        body:formData
+      });
+
+    }else{
+
+      if(!driveAccessToken){
+        throw new Error("Vuelve a conectar Google Drive.");
+      }
+
+      status.textContent="Obteniendo video de Google Drive...";
+
+      response=await fetch(SERVER_URL+"/api/clip-drive",{
+
+        method:"POST",
+
+        headers:{
+          "Content-Type":"application/json"
+        },
+
+        body:JSON.stringify({
+          fileId:selectedDriveFile.id,
+          accessToken:driveAccessToken,
+          start:start,
+          duration:duration,
+          format:format
+        })
+
+      });
+
     }
 
-    const formData=new FormData();
-    formData.append("video",selectedFile);
-    formData.append("start",String(start));
-    formData.append("duration",String(duration));
-    formData.append("format",format);
-    formData.append("tracking",JSON.stringify(tracking));
-
-    status.textContent="Enviando video al servidor...";
-
-    const response=await fetch(SERVER_URL+"/api/clip",{
-      method:"POST",
-      body:formData
-    });
-
     if(!response.ok){
+
       let message="Error del servidor.";
+
       try{
         const data=await response.json();
         message=data.error||message;
       }catch(e){}
+
       throw new Error(message);
+
     }
 
-    status.textContent="Recibiendo tu clip...";
+    status.textContent="Creando tu clip...";
+
     const blob=await response.blob();
-    if(!blob.size)throw new Error("El archivo recibido está vacío.");
+
+    if(!blob.size){
+      throw new Error("El archivo recibido está vacío.");
+    }
 
     if(resultURL)URL.revokeObjectURL(resultURL);
+
     resultURL=URL.createObjectURL(blob);
+
     resultPlayer.src=resultURL;
+
     downloadLink.href=resultURL;
     downloadLink.style.display="block";
+
     status.textContent="¡Clip creado! Ya puedes guardarlo.";
 
   }catch(error){
+
     console.error(error);
     status.textContent="No se pudo procesar: "+error.message;
+
   }finally{
+
     busy=false;
     button.disabled=false;
+    driveButton.disabled=false;
+
   }
+
 }
 
 button.addEventListener("click",exportClip);
+
 </script>
 </body>
 </html>
