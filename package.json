@@ -1,3 +1,4 @@
+
 {
   "name": "clipia-ai-pro-server",
   "version": "1.0.0",
@@ -10,6 +11,8 @@
     "express": "^4.21.2",
     "cors": "^2.8.5",
     "multer": "^2.0.2",
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "googleapis": "^144.0.0",
+    "express-session": "^1.18.1"
   }
 }
