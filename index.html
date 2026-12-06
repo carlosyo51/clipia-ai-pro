@@ -41,7 +41,17 @@ SELECCIONAR VIDEO DE GOOGLE DRIVE
 
 <p id="videoInfo" class="small">Ningún video seleccionado.</p>
 </div>
+<div class="card">
+<h2>🤖 Encontrar mejores momentos con IA</h2>
 
+<p>Deja que Gemini analice tu video y encuentre los mejores clips.</p>
+
+<button type="button" id="analyzeBtn">
+🤖 ENCONTRAR MEJORES MOMENTOS CON IA
+</button>
+
+<div id="aiResults"></div>
+</div>
 <div class="card">
 <h2>2. Preparar clip</h2>
 
@@ -501,6 +511,100 @@ async function exportClip(){
   }
 
 }
+
+// INTELIGENCIA ARTIFICIAL GEMINI
+const analyzeBtn = document.getElementById("analyzeBtn");
+const aiResults = document.getElementById("aiResults");
+
+async function analyzeVideo() {
+  if (busy) return;
+
+  if (!selectedFile && !selectedDriveFile) {
+    status.textContent = "Primero selecciona un video.";
+    return;
+  }
+
+  busy = true;
+  analyzeBtn.disabled = true;
+  button.disabled = true;
+  driveButton.disabled = true;
+  aiResults.innerHTML = "";
+  status.textContent = "Gemini está analizando tu video...";
+
+  try {
+    let response;
+    const clipDuration = Number(document.getElementById("duration").value);
+
+    if (selectedFile) {
+      const formData = new FormData();
+      formData.append("video", selectedFile);
+      formData.append("duration", String(clipDuration));
+
+      response = await fetch(SERVER_URL + "/api/analyze", {
+        method: "POST",
+        body: formData
+      });
+    } else {
+      response = await fetch(SERVER_URL + "/api/analyze-drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileId: selectedDriveFile.id,
+          accessToken: driveAccessToken,
+          duration: clipDuration
+        })
+      });
+    }
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "No se pudo analizar el video.");
+    }
+
+    if (!data.clips || !data.clips.length) {
+      throw new Error("La IA no encontró momentos. Prueba con otro video.");
+    }
+
+    aiResults.innerHTML = "<h3>🎯 Mejores momentos encontrados</h3>";
+
+    data.clips.forEach((clip, index) => {
+      const item = document.createElement("div");
+      item.style.cssText = "background:#0b1220;padding:12px;margin:10px 0;border-radius:10px;text-align:left";
+
+      const title = document.createElement("strong");
+      title.textContent = (index + 1) + ". " + clip.title;
+
+      const time = document.createElement("p");
+      time.textContent = "Inicio: " + Math.floor(clip.startSeconds) + " segundos";
+
+      const reason = document.createElement("p");
+      reason.textContent = clip.reason || "";
+
+      const choose = document.createElement("button");
+      choose.textContent = "USAR ESTE MOMENTO";
+      choose.onclick = () => {
+        document.getElementById("start").value = Math.floor(clip.startSeconds);
+        status.textContent = "Momento seleccionado. Ahora pulsa CORTAR Y DESCARGAR CLIP.";
+      };
+
+      item.append(title, time, reason, choose);
+      aiResults.appendChild(item);
+    });
+
+    status.textContent = "¡Análisis terminado! Selecciona tu mejor momento.";
+
+  } catch (error) {
+    status.textContent = "Error: " + error.message;
+  } finally {
+    busy = false;
+    analyzeBtn.disabled = false;
+    button.disabled = false;
+    driveButton.disabled = false;
+  }
+}
+
+analyzeBtn.addEventListener("click", analyzeVideo);
 
 button.addEventListener("click",exportClip);
 
